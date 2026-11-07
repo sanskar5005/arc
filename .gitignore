@@ -1,0 +1,11 @@
+venv/
+models/
+tools/
+__pycache__/
+*.pyc
+.env
+security/auth.json
+memory/*.db
+*.bak*
+t.mp3
+Untitled-1.js

@@ -1,0 +1,8 @@
+python-dotenv
+ollama
+pyttsx3
+edge-tts
+pygame
+sounddevice
+SpeechRecognition
+numpy
