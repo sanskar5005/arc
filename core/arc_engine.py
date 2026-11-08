@@ -6,7 +6,11 @@ from ai.local_ai import LocalAI
 from config import settings
 from commands.command_engine import CommandEngine
 from commands.memory_commands import MemoryCommands
-from security import auth
+from commands.fact_commands import FactCommands
+from commands.web_search import WebSearch
+import threading
+from ai.fact_extractor import learn_from
+from security import auth, session
 from security.emergency import EmergencyStop
 from core.response_manager import ResponseManager
 from voice.speech_input import SpeechInput
@@ -23,6 +27,8 @@ class ArcEngine:
         self.mic = SpeechInput()
         self.commands = CommandEngine()
         self.memory_cmds = MemoryCommands()
+        self.fact_cmds = FactCommands()
+        self.web_cmds = WebSearch()
         self.emergency = EmergencyStop()
         self.wake = None  # wake mode pehli baar chalne par load hoga
 
@@ -59,16 +65,19 @@ class ArcEngine:
         if emergency:
             if self.emergency.active:
                 self.memory_cmds.pending_delete = None
+                self.fact_cmds.pending_delete = None
             self.say(emergency)
             return True
 
-        handled = self.memory_cmds.try_handle(cleaned) or self.commands.try_handle(cleaned)
+        handled = self.fact_cmds.try_handle(cleaned) or self.memory_cmds.try_handle(cleaned) or self.web_cmds.try_handle(cleaned) or self.commands.try_handle(cleaned)
         if handled:
             self.say(f"{settings.SIGNATURE_RESPONSE} {handled}")
             return True
         print("ARC: ...")
         for sentence in self.ai.ask_stream(cleaned):
             self.say(sentence)
+        if len(cleaned.split()) >= 3:
+            threading.Thread(target=learn_from, args=(cleaned,), daemon=True).start()
         return True
 
     def wake_mode(self) -> bool:
@@ -103,12 +112,15 @@ class ArcEngine:
         """Start par passphrase poochta hai. 3 galat try ke baad band."""
         if not auth.is_set():
             return True
+        if session.active():
+            return True
         for attempt in range(3):
             try:
                 entered = getpass.getpass("Passphrase: ")
             except (KeyboardInterrupt, EOFError):
                 return False
             if auth.verify(entered):
+                session.start()
                 return True
             print(f"Wrong passphrase. {2 - attempt} tries left.")
         print("Access denied. A.R.C. is shutting down.")

@@ -35,19 +35,30 @@ class LocalAI:
         self.store = MemoryStore()
 
     def _messages(self):
-        """History ke saath saved notes bhi AI ko dikhata hai."""
+        """History ke saath saved notes aur learned facts AI ko dikhata hai."""
+        parts = []
         notes = self.store.list_notes(limit=20)
-        if not notes:
-            return self.history
-        lines = "; ".join(f"{content} (saved {created})" for _, content, created in reversed(notes))
-        context = {
-            "role": "system",
-            "content": (
+        if notes:
+            lines = "; ".join(f"{content} (saved {created})" for _, content, created in reversed(notes))
+            parts.append(
                 "SAVED NOTES (things the user asked you to remember): " + lines + ". "
                 "If the user asks about them, answer using these notes. "
                 "Do not invent anything that is not in the notes."
-            ),
-        }
+            )
+        try:
+            from memory import fact_store
+            facts = fact_store.list_facts()[-30:]
+        except Exception:
+            facts = []
+        if facts:
+            parts.append(
+                "LEARNED FACTS ABOUT THE USER: " + "; ".join(f[2] for f in facts) + ". "
+                "Use them only when relevant. Do not use the user's name in replies. "
+                "Do not invent facts that are not listed."
+            )
+        if not parts:
+            return self.history
+        context = {"role": "system", "content": " ".join(parts)}
         return self.history[:1] + [context] + self.history[1:]
 
     def ask(self, text: str) -> str:

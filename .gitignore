@@ -9,3 +9,4 @@ memory/*.db
 *.bak*
 t.mp3
 Untitled-1.js
+security/session.json

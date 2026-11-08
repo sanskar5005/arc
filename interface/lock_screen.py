@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QVBoxLayout
 
 from interface.orb import ArcOrb
-from security import auth
+from security import auth, session
 
 MAX_TRIES = 3
 
@@ -76,6 +76,7 @@ class LockScreen(QDialog):
             return
 
         if auth.verify(text):
+            session.start()
             self.input.setEnabled(False)
             self.input.setStyleSheet(STYLE_GOOD)
             self.info.setText("")
@@ -102,6 +103,8 @@ class LockScreen(QDialog):
 
 def ask_passphrase() -> bool:
     if not auth.is_set():
+        return True
+    if session.active():
         return True
     dialog = LockScreen()
     return dialog.exec() == QDialog.Accepted

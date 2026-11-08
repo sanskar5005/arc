@@ -3,7 +3,7 @@
 import difflib
 import re
 
-from commands import system_control
+from commands import quick_answers, system_control
 
 from commands.app_control import (
     APPS,
@@ -30,6 +30,10 @@ class CommandEngine:
         system = system_control.handle(text)
         if system is not None:
             return system
+
+        quick = quick_answers.handle(text)
+        if quick is not None:
+            return quick
 
         # Sirf approved naam bola ho (jaise "notepad") to seedha khol do
         if cleaned in ALL_NAMES:
