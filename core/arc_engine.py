@@ -9,6 +9,7 @@ from commands.memory_commands import MemoryCommands
 from commands.fact_commands import FactCommands
 from commands.web_search import WebSearch
 from commands.reminders import Reminders
+from security import activity_log
 import threading
 from ai.fact_extractor import learn_from
 from security import auth, session
@@ -60,6 +61,7 @@ class ArcEngine:
             return True
 
         if self.responder.is_exit(cleaned):
+            activity_log.log("exit", cleaned)
             self.say("Shutting down. Goodbye, sir.")
             return False
 
@@ -68,16 +70,21 @@ class ArcEngine:
             if self.emergency.active:
                 self.memory_cmds.pending_delete = None
                 self.fact_cmds.pending_delete = None
+            activity_log.log("emergency", cleaned, emergency)
             self.say(emergency)
             return True
 
         handled = self.fact_cmds.try_handle(cleaned) or self.memory_cmds.try_handle(cleaned) or self.web_cmds.try_handle(cleaned) or self.reminders.try_handle(cleaned) or self.commands.try_handle(cleaned)
         if handled:
+            activity_log.log("command", cleaned, handled)
             self.say(f"{settings.SIGNATURE_RESPONSE} {handled}")
             return True
         print("ARC: ...")
+        reply = []
         for sentence in self.ai.ask_stream(cleaned):
             self.say(sentence)
+            reply.append(sentence)
+        activity_log.log("ai", cleaned, " ".join(reply))
         if len(cleaned.split()) >= 3:
             threading.Thread(target=learn_from, args=(cleaned,), daemon=True).start()
         return True
