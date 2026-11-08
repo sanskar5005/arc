@@ -32,6 +32,7 @@ class ArcEngine:
         self.fact_cmds = FactCommands()
         self.web_cmds = WebSearch()
         self.reminders = Reminders(notify=self.say)
+        self.handlers = [self.fact_cmds, self.memory_cmds, self.web_cmds, self.reminders, self.commands]
         self.emergency = EmergencyStop()
         self.wake = None  # wake mode pehli baar chalne par load hoga
 
@@ -74,9 +75,15 @@ class ArcEngine:
             self.say(emergency)
             return True
 
-        handled = self.fact_cmds.try_handle(cleaned) or self.memory_cmds.try_handle(cleaned) or self.web_cmds.try_handle(cleaned) or self.reminders.try_handle(cleaned) or self.commands.try_handle(cleaned)
+        handled = None
+        source = ""
+        for handler in self.handlers:
+            handled = handler.try_handle(cleaned)
+            if handled:
+                source = type(handler).__name__
+                break
         if handled:
-            activity_log.log("command", cleaned, handled)
+            activity_log.log("command:" + source, cleaned, handled)
             self.say(f"{settings.SIGNATURE_RESPONSE} {handled}")
             return True
         print("ARC: ...")
