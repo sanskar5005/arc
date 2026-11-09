@@ -9,6 +9,7 @@ from commands.memory_commands import MemoryCommands
 from commands.fact_commands import FactCommands
 from commands.web_search import WebSearch
 from commands.reminders import Reminders
+from commands.task_planner import TaskPlanner
 from security import activity_log
 import threading
 from ai.fact_extractor import learn_from
@@ -33,6 +34,8 @@ class ArcEngine:
         self.web_cmds = WebSearch()
         self.reminders = Reminders(notify=self.say)
         self.handlers = [self.fact_cmds, self.memory_cmds, self.web_cmds, self.reminders, self.commands]
+        self.planner = TaskPlanner(list(self.handlers))
+        self.handlers.insert(0, self.planner)
         self.emergency = EmergencyStop()
         self.wake = None  # wake mode pehli baar chalne par load hoga
 
@@ -71,6 +74,7 @@ class ArcEngine:
             if self.emergency.active:
                 self.memory_cmds.pending_delete = None
                 self.fact_cmds.pending_delete = None
+                self.planner.pending = None
             activity_log.log("emergency", cleaned, emergency)
             self.say(emergency)
             return True
