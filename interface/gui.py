@@ -200,13 +200,46 @@ class ArcWindow(QMainWindow):
             self.close()
 
 
+def _start_warmup():
+    """Model ko background mein pehle se load karo, taaki pehla reply slow na ho."""
+    import threading
+    import time
+
+    def _wl(msg):
+        try:
+            import os
+            os.makedirs(r"C:\ARC\logs", exist_ok=True)
+            open(r"C:\ARC\logs\warmup.log", "a", encoding="utf-8").write(time.strftime("%H:%M:%S ") + msg + "\n")
+        except Exception:
+            pass
+
+    def _warm():
+        _wl("start")
+        for _ in range(12):
+            try:
+                import ollama
+                ollama.chat(
+                    model="qwen2.5:7b",
+                    messages=[{"role": "user", "content": "hi"}],
+                    options={"num_predict": 1},
+                    keep_alive="5m",
+                )
+                _wl("OK")
+                return
+            except Exception as e:
+                _wl(repr(e))
+                time.sleep(5)
+
+    threading.Thread(target=_warm, daemon=True).start()
+
+
 def main():
     app = QApplication(sys.argv)
-    if not ask_passphrase():
-        return
+    # startup passphrase off (2.0)
     engine = ArcEngine()
     window = ArcWindow(engine)
     window.show()
+    _start_warmup()
     sys.exit(app.exec())
 
 

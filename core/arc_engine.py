@@ -1,4 +1,4 @@
-"""A.R.C. Engine: main loop (text/voice input, wake mode, voice output)."""
+﻿"""A.R.C. Engine: main loop (text/voice input, wake mode, voice output)."""
 
 import getpass
 
@@ -130,6 +130,7 @@ class ArcEngine:
 
     def authenticate(self) -> bool:
         """Start par passphrase poochta hai. 3 galat try ke baad band."""
+        return True  # startup passphrase off (2.0), only uninstall needs it
         if not auth.is_set():
             return True
         if session.active():
