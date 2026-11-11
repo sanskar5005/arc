@@ -111,16 +111,19 @@ class StartupGreeter(QThread):
                     break
                 time.sleep(3)
             _glog('model wait done')
-            message = system_check.full_report()
+            results = system_check.run_checks()
+            message = (system_check.summary(results) + " " + system_check.stats_text()).strip()
+            spoken = system_check.summary(results)
             _glog('report ready')
         except Exception as error:
             message = f"Hello sir. System check failed: {error}"
+            spoken = message
         self.reply.emit(message)
         if self.speak:
             self.speaking.emit(True)
             try:
                 _glog('speak start')
-                self.engine.voice.speak(message)
+                self.engine.voice.speak(spoken)
                 _glog('speak end')
             except Exception as e:
                 _glog('speak error ' + repr(e))
