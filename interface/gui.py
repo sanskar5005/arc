@@ -77,6 +77,57 @@ class Worker(QThread):
             self.engine.say = original_say
 
 
+def _glog(msg):
+    try:
+        import os
+        import time
+        os.makedirs(r"C:\ARC\logs", exist_ok=True)
+        with open(r"C:\ARC\logs\warmup.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
+
+
+class StartupGreeter(QThread):
+    """Startup par system check karke greeting deta hai."""
+
+    reply = Signal(str)
+    speaking = Signal(bool)
+
+    def __init__(self, engine, speak):
+        super().__init__()
+        self.engine = engine
+        self.speak = speak
+
+    def run(self):
+        import time
+        try:
+            if r"C:\ARC" not in sys.path:
+                sys.path.insert(0, r"C:\ARC")
+            from core import system_check
+            _glog('greeter start')
+            for _ in range(20):
+                if system_check.check_ollama() and system_check.check_model():
+                    break
+                time.sleep(3)
+            _glog('model wait done')
+            message = system_check.full_report()
+            _glog('report ready')
+        except Exception as error:
+            message = f"Hello sir. System check failed: {error}"
+        self.reply.emit(message)
+        if self.speak:
+            self.speaking.emit(True)
+            try:
+                _glog('speak start')
+                self.engine.voice.speak(message)
+                _glog('speak end')
+            except Exception as e:
+                _glog('speak error ' + repr(e))
+            finally:
+                self.speaking.emit(False)
+
+
 class ArcWindow(QMainWindow):
     def __init__(self, engine):
         super().__init__()
@@ -144,6 +195,12 @@ class ArcWindow(QMainWindow):
         self.refresh_status()
         self.add_line("ARC", f"{settings.SIGNATURE_RESPONSE} I am online.")
         self.input.setFocus()
+
+    def start_greeting(self):
+        self.greeter = StartupGreeter(self.engine, self.voice_box.isChecked())
+        self.greeter.reply.connect(lambda message: self.add_line("ARC", message))
+        self.greeter.speaking.connect(self.orb.set_speaking)
+        self.greeter.start()
 
     def add_line(self, who, text):
         color = "#00e5ff" if who == "ARC" else "#ffb300"
@@ -240,6 +297,7 @@ def main():
     window = ArcWindow(engine)
     window.show()
     _start_warmup()
+    window.start_greeting()
     sys.exit(app.exec())
 
 
