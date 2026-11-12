@@ -10,6 +10,7 @@ from commands.fact_commands import FactCommands
 from commands.web_search import WebSearch
 from commands.reminders import Reminders
 from commands.task_planner import TaskPlanner
+from commands.uninstall_command import UninstallCommand
 from security import activity_log
 import threading
 from ai.fact_extractor import learn_from
@@ -36,6 +37,7 @@ class ArcEngine:
         self.handlers = [self.fact_cmds, self.memory_cmds, self.web_cmds, self.reminders, self.commands]
         self.planner = TaskPlanner(list(self.handlers))
         self.handlers.insert(0, self.planner)
+        self.handlers.insert(1, UninstallCommand())
         self.emergency = EmergencyStop()
         self.wake = None  # wake mode pehli baar chalne par load hoga
 
@@ -170,4 +172,5 @@ class ArcEngine:
 
             if not self.process(user_text):
                 break
+
 
