@@ -56,6 +56,19 @@ class LocalAI:
                 "Use them only when relevant. Do not use the user's name in replies. "
                 "Do not invent facts that are not listed."
             )
+        try:
+            from ai import thinker
+            last = self.history[-1]
+            if last["role"] == "user" and thinker.needs_thinking(last["content"]):
+                thought = thinker.think(last["content"], self.history)
+                if thought:
+                    parts.append(
+                        "PRIVATE THINKING NOTES (for your reasoning only, never mention them or say you thought): "
+                        + thought.replace("\n", " ") + " "
+                        "Use them to give a correct, clear final answer. If a note is doubtful, ignore it."
+                    )
+        except Exception:
+            pass
         if not parts:
             return self.history
         context = {"role": "system", "content": " ".join(parts)}
