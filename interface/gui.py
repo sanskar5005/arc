@@ -131,6 +131,52 @@ class StartupGreeter(QThread):
                 self.speaking.emit(False)
 
 
+class WakeListener(QThread):
+    """Dashboard mein 'Hey ARC' sunta hai, phir command sunke bhejta hai."""
+    heard = Signal(str)
+
+    def __init__(self, engine, speak_enabled):
+        super().__init__()
+        self.engine = engine
+        self.speak_enabled = speak_enabled
+        self.paused = False
+        self.stop_flag = False
+
+    def _log(self, message):
+        try:
+            import time
+            with open(r"C:\ARC\logs\wake.log", "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S") + "\t" + message + "\n")
+        except Exception:
+            pass
+
+    def run(self):
+        try:
+            from voice.wake_word import WakeWord
+            wake = WakeWord(verbose=False)
+        except Exception as error:
+            self._log("wake load error: " + str(error))
+            return
+        self._log("wake listener started")
+        while not self.stop_flag:
+            if self.paused:
+                self.msleep(300)
+                continue
+            try:
+                if not wake.wait(timeout=4.0):
+                    continue
+                self._log("wake heard")
+                if self.speak_enabled():
+                    self.engine.voice.speak("Yes, sir.")
+                text = self.engine.mic.listen()
+                self._log("command heard, chars: " + str(len(text or "")))
+                if text and not self.paused:
+                    self.heard.emit(text)
+            except Exception as error:
+                self._log("error: " + str(error))
+                self.msleep(2000)
+
+
 class ArcWindow(QMainWindow):
     def __init__(self, engine):
         super().__init__()
@@ -199,6 +245,23 @@ class ArcWindow(QMainWindow):
         self.add_line("ARC", f"{settings.SIGNATURE_RESPONSE} I am online.")
         self.input.setFocus()
 
+    def start_wake(self):
+        self.wake = WakeListener(self.engine, self.voice_box.isChecked)
+        self.wake.heard.connect(self.run_text)
+        greeter = getattr(self, "greeter", None)
+        if greeter is not None and not greeter.isFinished():
+            self.wake.paused = True
+            greeter.finished.connect(lambda: setattr(self.wake, "paused", False))
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance().aboutToQuit.connect(self._stop_wake)
+        self.wake.start()
+
+    def _stop_wake(self):
+        self.wake.stop_flag = True
+        if not self.wake.wait(5000):
+            self.wake.terminate()
+
+
     def start_greeting(self):
         self.greeter = StartupGreeter(self.engine, self.voice_box.isChecked())
         self.greeter.reply.connect(lambda message: self.add_line("ARC", message))
@@ -243,6 +306,8 @@ class ArcWindow(QMainWindow):
             return
         self.add_line("YOU", text)
         self.set_busy(True)
+        if getattr(self, "wake", None):
+            self.wake.paused = True
         self.worker = Worker(self.engine, text, self.voice_box.isChecked())
         self.worker.reply.connect(lambda message: self.add_line("ARC", message))
         self.worker.speaking.connect(self.orb.set_speaking)
@@ -251,6 +316,8 @@ class ArcWindow(QMainWindow):
 
     def on_done(self):
         keep_running = self.worker.keep_running
+        if getattr(self, "wake", None):
+            self.wake.paused = False
         self.worker = None
         self.orb.set_speaking(False)
         self.set_busy(False)
@@ -301,6 +368,7 @@ def main():
     window.show()
     _start_warmup()
     window.start_greeting()
+    window.start_wake()
     sys.exit(app.exec())
 
 
