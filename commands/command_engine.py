@@ -16,7 +16,7 @@ from commands.app_control import (
 )
 
 VERBS = re.compile(r"\b(open|launch|start|kholo|khol|chalao|chala do|chalu karo)\b")
-CLOSE_VERBS = re.compile(r"\b(close|band kar do|band kar de|band kar|band karo)\b")
+CLOSE_VERBS = re.compile(r"\b(close|clothes|clothe|cloths|cloze|exit|quit|band kar do|band kar de|band kar|band karo)\b")
 ALL_NAMES = sorted(list(APPS) + list(WEBSITES), key=len, reverse=True)
 CLOSE_NAMES = sorted(PROCESSES, key=len, reverse=True)
 FOLDER_NAMES = [name for name in FOLDERS if name != "arc"]
