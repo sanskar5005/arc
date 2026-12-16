@@ -1,6 +1,6 @@
 # A.R.C. - Adaptive Response Core
 
-A JARVIS-inspired personal AI assistant for Windows, built step by step in Python with the help of AI tools (Claude) while learning. It runs a local AI model, listens for a wake word, speaks back, controls your PC, and has a futuristic particle-orb dashboard.
+A JARVIS-inspired personal AI assistant for Windows, built step by step in Python with the help of AI tools while learning. It runs a local AI model, listens for a wake word, speaks back, controls your PC, and has a futuristic particle-orb dashboard.
 
 Creator: Sanskar
 
