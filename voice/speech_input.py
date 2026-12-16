@@ -25,6 +25,13 @@ class SpeechInput:
         self.recognizer = sr.Recognizer()
 
     def _log(self, message: str) -> None:
+        try:
+            import os
+            os.makedirs(r"C:\ARC\logs", exist_ok=True)
+            with open(r"C:\ARC\logs\mic.log", "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S") + "\t" + message + "\n")
+        except Exception:
+            pass
         if self.verbose:
             print(f"[mic: {message}]")
 
@@ -39,18 +46,20 @@ class SpeechInput:
                 block, _ = stream.read(BLOCK_SIZE)
                 levels.append(_rms(block))
             threshold = max(float(np.mean(levels)) * 3, 400.0)
-            self._log("sun raha hoon...")
+            self._log(f"sun raha hoon... noise={float(np.mean(levels)):.0f} threshold={threshold:.0f}")
 
             pre_roll = []
             frames = []
             started = False
             silent_blocks = 0
             begin = time.time()
+            peak = 0.0
             speech_begin = 0.0
 
             while True:
                 block, _ = stream.read(BLOCK_SIZE)
                 level = _rms(block)
+                peak = max(peak, level)
 
                 if not started:
                     pre_roll.append(block)
@@ -60,6 +69,7 @@ class SpeechInput:
                         speech_begin = time.time()
                         frames = list(pre_roll)
                     elif time.time() - begin > wait_seconds:
+                        self._log(f"wait khatam, max level {peak:.0f}")
                         return None
                 else:
                     frames.append(block)

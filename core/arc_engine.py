@@ -1,4 +1,4 @@
-"""A.R.C. Engine: main loop (text/voice input, wake mode, voice output)."""
+﻿"""A.R.C. Engine: main loop (text/voice input, wake mode, voice output)."""
 
 import getpass
 
@@ -9,6 +9,8 @@ from commands.memory_commands import MemoryCommands
 from commands.fact_commands import FactCommands
 from commands.web_search import WebSearch
 from commands.reminders import Reminders
+from commands.task_planner import TaskPlanner
+from commands.uninstall_command import UninstallCommand
 from security import activity_log
 import threading
 from ai.fact_extractor import learn_from
@@ -32,6 +34,10 @@ class ArcEngine:
         self.fact_cmds = FactCommands()
         self.web_cmds = WebSearch()
         self.reminders = Reminders(notify=self.say)
+        self.handlers = [self.fact_cmds, self.memory_cmds, self.web_cmds, self.reminders, self.commands]
+        self.planner = TaskPlanner(list(self.handlers))
+        self.handlers.insert(0, self.planner)
+        self.handlers.insert(1, UninstallCommand())
         self.emergency = EmergencyStop()
         self.wake = None  # wake mode pehli baar chalne par load hoga
 
@@ -70,13 +76,20 @@ class ArcEngine:
             if self.emergency.active:
                 self.memory_cmds.pending_delete = None
                 self.fact_cmds.pending_delete = None
+                self.planner.pending = None
             activity_log.log("emergency", cleaned, emergency)
             self.say(emergency)
             return True
 
-        handled = self.fact_cmds.try_handle(cleaned) or self.memory_cmds.try_handle(cleaned) or self.web_cmds.try_handle(cleaned) or self.reminders.try_handle(cleaned) or self.commands.try_handle(cleaned)
+        handled = None
+        source = ""
+        for handler in self.handlers:
+            handled = handler.try_handle(cleaned)
+            if handled:
+                source = type(handler).__name__
+                break
         if handled:
-            activity_log.log("command", cleaned, handled)
+            activity_log.log("command:" + source, cleaned, handled)
             self.say(f"{settings.SIGNATURE_RESPONSE} {handled}")
             return True
         print("ARC: ...")
@@ -119,6 +132,7 @@ class ArcEngine:
 
     def authenticate(self) -> bool:
         """Start par passphrase poochta hai. 3 galat try ke baad band."""
+        return True  # startup passphrase off (2.0), only uninstall needs it
         if not auth.is_set():
             return True
         if session.active():
@@ -158,4 +172,5 @@ class ArcEngine:
 
             if not self.process(user_text):
                 break
+
 

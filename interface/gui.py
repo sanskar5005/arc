@@ -77,6 +77,106 @@ class Worker(QThread):
             self.engine.say = original_say
 
 
+def _glog(msg):
+    try:
+        import os
+        import time
+        os.makedirs(r"C:\ARC\logs", exist_ok=True)
+        with open(r"C:\ARC\logs\warmup.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
+
+
+class StartupGreeter(QThread):
+    """Startup par system check karke greeting deta hai."""
+
+    reply = Signal(str)
+    speaking = Signal(bool)
+
+    def __init__(self, engine, speak):
+        super().__init__()
+        self.engine = engine
+        self.speak = speak
+
+    def run(self):
+        import time
+        try:
+            if r"C:\ARC" not in sys.path:
+                sys.path.insert(0, r"C:\ARC")
+            from core import system_check
+            _glog('greeter start')
+            for _ in range(20):
+                if system_check.check_ollama() and system_check.check_model():
+                    break
+                time.sleep(3)
+            _glog('model wait done')
+            results = system_check.run_checks()
+            message = (system_check.summary(results) + " " + system_check.stats_text()).strip()
+            spoken = system_check.summary(results)
+            _glog('report ready')
+        except Exception as error:
+            message = f"Hello sir. System check failed: {error}"
+            spoken = message
+        self.reply.emit(message)
+        if self.speak:
+            self.speaking.emit(True)
+            try:
+                _glog('speak start')
+                self.engine.voice.speak(spoken)
+                _glog('speak end')
+            except Exception as e:
+                _glog('speak error ' + repr(e))
+            finally:
+                self.speaking.emit(False)
+
+
+class WakeListener(QThread):
+    """Dashboard mein 'Hey ARC' sunta hai, phir command sunke bhejta hai."""
+    heard = Signal(str)
+
+    def __init__(self, engine, speak_enabled):
+        super().__init__()
+        self.engine = engine
+        self.speak_enabled = speak_enabled
+        self.paused = False
+        self.stop_flag = False
+
+    def _log(self, message):
+        try:
+            import time
+            with open(r"C:\ARC\logs\wake.log", "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S") + "\t" + message + "\n")
+        except Exception:
+            pass
+
+    def run(self):
+        try:
+            from voice.wake_word import WakeWord
+            wake = WakeWord(verbose=False)
+        except Exception as error:
+            self._log("wake load error: " + str(error))
+            return
+        self._log("wake listener started")
+        while not self.stop_flag:
+            if self.paused:
+                self.msleep(300)
+                continue
+            try:
+                if not wake.wait(timeout=4.0):
+                    continue
+                self._log("wake heard")
+                if self.speak_enabled():
+                    self.engine.voice.speak("Yes, sir.")
+                text = self.engine.mic.listen()
+                self._log("command heard, chars: " + str(len(text or "")))
+                if text and not self.paused:
+                    self.heard.emit(text)
+            except Exception as error:
+                self._log("error: " + str(error))
+                self.msleep(2000)
+
+
 class ArcWindow(QMainWindow):
     def __init__(self, engine):
         super().__init__()
@@ -145,6 +245,29 @@ class ArcWindow(QMainWindow):
         self.add_line("ARC", f"{settings.SIGNATURE_RESPONSE} I am online.")
         self.input.setFocus()
 
+    def start_wake(self):
+        self.wake = WakeListener(self.engine, self.voice_box.isChecked)
+        self.wake.heard.connect(self.run_text)
+        greeter = getattr(self, "greeter", None)
+        if greeter is not None and not greeter.isFinished():
+            self.wake.paused = True
+            greeter.finished.connect(lambda: setattr(self.wake, "paused", False))
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance().aboutToQuit.connect(self._stop_wake)
+        self.wake.start()
+
+    def _stop_wake(self):
+        self.wake.stop_flag = True
+        if not self.wake.wait(5000):
+            self.wake.terminate()
+
+
+    def start_greeting(self):
+        self.greeter = StartupGreeter(self.engine, self.voice_box.isChecked())
+        self.greeter.reply.connect(lambda message: self.add_line("ARC", message))
+        self.greeter.speaking.connect(self.orb.set_speaking)
+        self.greeter.start()
+
     def add_line(self, who, text):
         color = "#00e5ff" if who == "ARC" else "#ffb300"
         self.log.append(
@@ -183,6 +306,8 @@ class ArcWindow(QMainWindow):
             return
         self.add_line("YOU", text)
         self.set_busy(True)
+        if getattr(self, "wake", None):
+            self.wake.paused = True
         self.worker = Worker(self.engine, text, self.voice_box.isChecked())
         self.worker.reply.connect(lambda message: self.add_line("ARC", message))
         self.worker.speaking.connect(self.orb.set_speaking)
@@ -191,6 +316,8 @@ class ArcWindow(QMainWindow):
 
     def on_done(self):
         keep_running = self.worker.keep_running
+        if getattr(self, "wake", None):
+            self.wake.paused = False
         self.worker = None
         self.orb.set_speaking(False)
         self.set_busy(False)
@@ -200,13 +327,48 @@ class ArcWindow(QMainWindow):
             self.close()
 
 
+def _start_warmup():
+    """Model ko background mein pehle se load karo, taaki pehla reply slow na ho."""
+    import threading
+    import time
+
+    def _wl(msg):
+        try:
+            import os
+            os.makedirs(r"C:\ARC\logs", exist_ok=True)
+            open(r"C:\ARC\logs\warmup.log", "a", encoding="utf-8").write(time.strftime("%H:%M:%S ") + msg + "\n")
+        except Exception:
+            pass
+
+    def _warm():
+        _wl("start")
+        for _ in range(12):
+            try:
+                import ollama
+                ollama.chat(
+                    model="qwen2.5:7b",
+                    messages=[{"role": "user", "content": "hi"}],
+                    options={"num_predict": 1},
+                    keep_alive="5m",
+                )
+                _wl("OK")
+                return
+            except Exception as e:
+                _wl(repr(e))
+                time.sleep(5)
+
+    threading.Thread(target=_warm, daemon=True).start()
+
+
 def main():
     app = QApplication(sys.argv)
-    if not ask_passphrase():
-        return
+    # startup passphrase off (2.0)
     engine = ArcEngine()
     window = ArcWindow(engine)
     window.show()
+    _start_warmup()
+    window.start_greeting()
+    window.start_wake()
     sys.exit(app.exec())
 
 

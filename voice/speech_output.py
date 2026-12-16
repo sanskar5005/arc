@@ -1,4 +1,4 @@
-﻿"""Speech output: pehle online (edge-tts), fail ho to offline (pyttsx3)."""
+"""Speech output: pehle online (edge-tts), fail ho to offline (pyttsx3)."""
 
 import asyncio
 import os
@@ -13,7 +13,7 @@ import pyttsx3
 ONLINE_VOICE = "en-IN-PrabhatNeural"
 ONLINE_RATE = "+25%"
 ONLINE_PITCH = "-8Hz"
-ONLINE_TIMEOUT = 8
+ONLINE_TIMEOUT = 20
 OFFLINE_RATE = 185
 
 
@@ -34,6 +34,13 @@ class SpeechOutput:
             self._speak_offline(text)
 
     def _log(self, mode: str) -> None:
+        try:
+            import time
+            os.makedirs(r"C:\ARC\logs", exist_ok=True)
+            with open(r"C:\ARC\logs\voice.log", "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S ") + mode + "\n")
+        except Exception:
+            pass
         if self.verbose:
             print(f"[voice: {mode}]")
 
